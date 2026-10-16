@@ -215,7 +215,6 @@ test.describe('server head', () => {
 
 test.describe('layout props', () => {
   test('it does not leak layout props between SSR requests', async ({ page, browserName }) => {
-    test.skip(process.env.PACKAGE === 'solid', 'Solid has no mutable layout-props API to isolate')
     const responseA = await page.request.get('/ssr/layout-props-a')
     const htmlA = await responseA.text()
 
@@ -233,7 +232,6 @@ test.describe('layout props', () => {
     page,
     browserName,
   }) => {
-    test.skip(process.env.PACKAGE === 'solid', 'Solid has no setLayoutProps API')
     consoleMessages.listen(page)
 
     await page.request.get('/ssr/layout-props-a')
@@ -248,7 +246,6 @@ test.describe('layout props', () => {
   })
 
   test('it hydrates without errors on a page that uses layout tuple props', async ({ page, browserName }) => {
-    test.skip(process.env.PACKAGE === 'solid', 'Solid supports component layouts, not layout tuple props')
     consoleMessages.listen(page)
 
     await page.goto('/ssr/layout-props-a')
@@ -261,7 +258,6 @@ test.describe('layout props', () => {
   })
 
   test('it renders layout tuple props in SSR HTML', async ({ page, browserName }) => {
-    test.skip(process.env.PACKAGE === 'solid', 'Solid supports component layouts, not layout tuple props')
     const response = await page.request.get('/ssr/layout-props-a')
     const html = await response.text()
 
@@ -270,10 +266,7 @@ test.describe('layout props', () => {
   })
 
   test('it supports a layout callback that receives page props during SSR', async ({ page, browserName }) => {
-    test.skip(
-      process.env.PACKAGE === 'solid',
-      'Solid layout functions are components, not tuple-returning layout callbacks',
-    )
+    test.skip(process.env.PACKAGE === 'solid', 'Layout page-props callbacks are not supported by the Solid adapter')
     const response = await page.request.get('/ssr/layout-props-callback')
     const html = await response.text()
 
@@ -282,10 +275,7 @@ test.describe('layout props', () => {
   })
 
   test('it hydrates a layout callback page without errors', async ({ page, browserName }) => {
-    test.skip(
-      process.env.PACKAGE === 'solid',
-      'Solid layout functions are components, not tuple-returning layout callbacks',
-    )
+    test.skip(process.env.PACKAGE === 'solid', 'Layout page-props callbacks are not supported by the Solid adapter')
     consoleMessages.listen(page)
 
     await page.goto('/ssr/layout-props-callback')
@@ -434,8 +424,8 @@ test.describe('SSR Auto Transform', () => {
   })
 })
 
-test('Solid renders and hydrates a component layout', async ({ page }) => {
-  test.skip(process.env.PACKAGE !== 'solid', 'Solid component-layout contract, not mutable layout props')
+test('Solid reuses server layout nodes and applies dynamic overrides after hydration', async ({ page }) => {
+  test.skip(process.env.PACKAGE !== 'solid', 'Solid hydration and client-only layout overrides')
   consoleMessages.listen(page)
 
   // Capture the server nodes before the client bundle can hydrate or replace them.
@@ -454,11 +444,12 @@ test('Solid renders and hydrates a component layout', async ({ page }) => {
   const layout = page.getByTestId('layout-title')
   const content = page.getByTestId('page-content')
   const [serverLayout, serverPage] = await Promise.all([
-    layout.filter({ hasText: 'Page A Title' }).evaluateHandle((node) => node),
+    layout.filter({ hasText: /^Page A Title$/ }).evaluateHandle((node) => node),
     content.filter({ hasText: 'Page A Content' }).evaluateHandle((node) => node),
   ]).finally(startClient)
 
   await page.waitForFunction(() => performance.getEntriesByName('initial-navigation').length > 0)
+  await expect(layout).toHaveText('Client Page A Title')
   const isOriginal = (node: Element, original: Element) => node === original
   expect(await layout.evaluate(isOriginal, serverLayout)).toBe(true)
   expect(await content.evaluate(isOriginal, serverPage)).toBe(true)
@@ -469,7 +460,7 @@ test('Solid renders and hydrates a component layout', async ({ page }) => {
         window.testing.Inertia.replace({ preserveState: false, onSuccess: () => resolve() })
       }),
   )
-  await expect(layout).toHaveText('Page A Title')
+  await expect(layout).toHaveText('Client Page A Title')
   await expect(content).toHaveText('Page A Content')
   expect(await layout.evaluate(isOriginal, serverLayout)).toBe(true)
   expect(await serverPage.evaluate((node) => node.isConnected)).toBe(false)
