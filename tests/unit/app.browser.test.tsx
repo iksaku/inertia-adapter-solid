@@ -273,13 +273,13 @@ it('updates the page through a transparent layout without relying on a parent DO
   expect(view.container.textContent).toBe('Page B')
 })
 
-it('separates page resets from layout identity, including two resets within the same clock tick', async () => {
+it('resets only the page on non-preserving visits, independently of the clock and app-supplied key', async () => {
   const Layout: ParentComponent<Page['props']> = (props) => <main>{props.children}</main>
   const consumer = () => {
     const Consumer = (props: Page['props']) => {
       const [count, setCount] = createSignal(0)
       return (
-        <article>
+        <article data-key={'key' in props ? String(props.key) : undefined}>
           <output>{String(props.label)}</output>
           <button type="button" onClick={() => setCount(count() + 1)}>
             {count()}
@@ -303,26 +303,31 @@ it('separates page resets from layout identity, including two resets within the 
     />
   ))
   const layout = view.container.querySelector('main')
-  const article = view.container.querySelector('article')
+  const article = view.container.querySelector('article')!
   const button = () => view.container.querySelector('button')!
-  const visit = (component: string, preserveState: boolean, label = 'updated') =>
+  const visit = (component: string, preserveState: boolean, props: Partial<Page['props']> = {}) =>
     new Promise<void>((resolve) =>
-      router.replace({ component, props: { errors: {}, label }, preserveState, onSuccess: () => resolve() }),
+      router.replace({ component, props: { errors: {}, ...props }, preserveState, onSuccess: () => resolve() }),
     )
 
+  expect(article.hasAttribute('data-key')).toBe(false)
   fireEvent.click(button())
-  await visit('A', true)
+  // A new id replaces the whole props object, not just its fields.
+  await visit('A', true, { id: 42, label: 'updated', key: 0 })
   expect(view.container.querySelector('article')).toBe(article)
   expect(view.container.querySelector('output')?.textContent).toBe('updated')
+  expect(article.getAttribute('data-key')).toBe('0')
+  await visit('A', true)
+  expect(article.hasAttribute('data-key')).toBe(false)
   expect(button().textContent).toBe('1')
 
   const clock = vi.spyOn(Date, 'now').mockReturnValue(123456789)
   try {
-    await visit('A', false)
+    await visit('A', false, { key: 0 })
     expect(view.container.querySelector('article')).not.toBe(article)
     expect(button().textContent).toBe('0')
     fireEvent.click(button())
-    await visit('A', false)
+    await visit('A', false, { key: 0 })
     expect(button().textContent).toBe('0')
     fireEvent.click(button())
     await visit('B', true)

@@ -75,7 +75,7 @@ export default function App(props: ParentProps<InertiaAppProps>) {
       get children() {
         return createDynamic(
           () => current.component || undefined,
-          mergeProps({ key: current.key }, () => current.page.props),
+          mergeProps(() => current.page.props),
         )
       },
     })
