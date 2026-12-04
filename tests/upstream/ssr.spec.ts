@@ -434,17 +434,45 @@ test.describe('SSR Auto Transform', () => {
   })
 })
 
-// Phase 20: retain the SSR/hydration contract while Solid's persistent-layout API is redesigned.
-test.skip('Solid renders and hydrates a component layout', async ({ page }) => {
+test('Solid renders and hydrates a component layout', async ({ page }) => {
   test.skip(process.env.PACKAGE !== 'solid', 'Solid component-layout contract, not mutable layout props')
-  const response = await page.request.get('/ssr/layout-props-a')
-  const html = await response.text()
-  expect(html).toContain('Page A Title')
-  expect(html).toContain('Page A Content')
   consoleMessages.listen(page)
-  await page.goto('/ssr/layout-props-a')
-  await expect(page.getByTestId('layout-title')).toHaveText('Page A Title')
-  await expect(page.getByTestId('page-content')).toHaveText('Page A Content')
+
+  // Capture the server nodes before the client bundle can hydrate or replace them.
+  let startClient!: () => void
+  const serverNodesCaptured = new Promise<void>((resolve) => {
+    startClient = resolve
+  })
+  await page.route('**/assets/*.js', async (route) => {
+    await serverNodesCaptured
+    await route.continue()
+  })
+  await page.goto('/ssr/layout-props-a', { waitUntil: 'commit' })
+  await page.evaluate(() => {
+    document.addEventListener('inertia:navigate', () => performance.mark('initial-navigation'), { once: true })
+  })
+  const layout = page.getByTestId('layout-title')
+  const content = page.getByTestId('page-content')
+  const [serverLayout, serverPage] = await Promise.all([
+    layout.filter({ hasText: 'Page A Title' }).evaluateHandle((node) => node),
+    content.filter({ hasText: 'Page A Content' }).evaluateHandle((node) => node),
+  ]).finally(startClient)
+
+  await page.waitForFunction(() => performance.getEntriesByName('initial-navigation').length > 0)
+  const isOriginal = (node: Element, original: Element) => node === original
+  expect(await layout.evaluate(isOriginal, serverLayout)).toBe(true)
+  expect(await content.evaluate(isOriginal, serverPage)).toBe(true)
+
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        window.testing.Inertia.replace({ preserveState: false, onSuccess: () => resolve() })
+      }),
+  )
+  await expect(layout).toHaveText('Page A Title')
+  await expect(content).toHaveText('Page A Content')
+  expect(await layout.evaluate(isOriginal, serverLayout)).toBe(true)
+  expect(await serverPage.evaluate((node) => node.isConnected)).toBe(false)
   expect(consoleMessages.errors).toHaveLength(0)
 })
 
