@@ -32,45 +32,55 @@ type SetupOptions<ElementType, SharedProps extends PageProps> = {
   props: InertiaAppProps<SharedProps>
 }
 
+// Resolve components without constraining TypeScript's inferred static layout property.
+type PageComponent = Component<Page['props']>
+
 type ComponentResolver = (
   name: string,
   page?: Page<SharedPageProps>,
-) => Component | Promise<Component> | { default: Component }
+) => PageComponent | Promise<PageComponent> | { default: PageComponent }
 
 type SolidWithApp = (app: Component, options: { ssr: boolean }) => JSX.Element
 
-type InertiaAppOptionsForCSR<SharedProps extends PageProps> = CreateInertiaAppOptionsForCSR<
-  SharedProps,
-  ComponentResolver,
-  SetupOptions<Element, SharedProps>,
-  void,
-  SolidInertiaAppConfig
-> & { title?: never; serverHead?: never; withApp?: never }
+type SolidAppOptions<SharedProps extends PageProps, CoreOptions> = Omit<CoreOptions, 'layout'> & {
+  title?: never
+  serverHead?: never
+  layout?: InertiaAppProps<SharedProps>['defaultLayout']
+}
 
-type InertiaAppOptionsForSSR<SharedProps extends PageProps> = CreateInertiaAppOptionsForSSR<
+type InertiaAppOptionsForCSR<SharedProps extends PageProps> = SolidAppOptions<
   SharedProps,
-  ComponentResolver,
-  SetupOptions<null, SharedProps>,
-  JSX.Element,
-  SolidInertiaAppConfig
-> & { title?: never; serverHead?: never; render: RenderToString; withApp?: never }
+  CreateInertiaAppOptionsForCSR<
+    SharedProps,
+    ComponentResolver,
+    SetupOptions<Element, SharedProps>,
+    void,
+    SolidInertiaAppConfig
+  >
+> & { withApp?: never }
 
-type InertiaAppOptionsAuto<SharedProps extends PageProps> = Omit<
+type InertiaAppOptionsForSSR<SharedProps extends PageProps> = SolidAppOptions<
+  SharedProps,
+  CreateInertiaAppOptionsForSSR<
+    SharedProps,
+    ComponentResolver,
+    SetupOptions<null, SharedProps>,
+    JSX.Element,
+    SolidInertiaAppConfig
+  >
+> & { render: RenderToString; withApp?: never }
+
+type InertiaAppOptionsAuto<SharedProps extends PageProps> = SolidAppOptions<
+  SharedProps,
   CreateInertiaAppOptions<
     ComponentResolver,
     SetupOptions<HTMLElement | null, SharedProps>,
     JSX.Element | void,
     SolidInertiaAppConfig
-  >,
-  'setup'
-> & {
-  title?: never
-  serverHead?: never
-  page?: Page<SharedProps>
-  render?: undefined
-} & (
+  >
+> & { page?: Page<SharedProps>; render?: undefined } & (
     | { setup?: undefined; withApp?: SolidWithApp }
-    | { setup: (options: SetupOptions<HTMLElement | null, SharedProps>) => JSX.Element | void; withApp?: never }
+    | { withApp?: never }
   )
 
 type RenderToString = typeof renderToString | typeof renderToStringAsync
@@ -100,7 +110,7 @@ export default async function createInertiaApp<SharedProps extends PageProps = P
     defaults = {},
     nonce,
     http,
-    // TODO: layout
+    layout,
     withApp,
   }:
     | InertiaAppOptionsForCSR<SharedProps>
@@ -118,23 +128,22 @@ export default async function createInertiaApp<SharedProps extends PageProps = P
   }
 
   const resolveComponent = (name: string, page?: Page) =>
-    Promise.resolve(resolve!(name, page)).then((module) => {
-      // return 'default' in module ? module.default : module
-      return ((module as { default?: Component }).default || module) as Component
-    })
+    Promise.resolve(resolve!(name, page)).then(
+      (module) => (('default' in module && module.default) || module) as PageComponent,
+    )
+
+  const resolveAppProps = async (initialPage: Page<SharedProps>): Promise<InertiaAppProps<SharedProps>> => ({
+    initialPage,
+    initialComponent: await resolveComponent(initialPage.component, initialPage),
+    resolveComponent,
+    defaultLayout: layout,
+  })
 
   // SSR render function factory - when on server without page/render, return a render function
   // This is used by the Vite plugin's SSR transform
   if (isServer && !page && !render) {
     return async (page: Page<SharedProps>, renderToString: RenderToString) => {
-      const initialComponent = await resolveComponent(page.component, page)
-
-      const props: InertiaAppProps<SharedProps> = {
-        initialPage: page,
-        initialComponent,
-        resolveComponent,
-      }
-
+      const props = await resolveAppProps(page)
       let solidApp: () => JSX.Element
 
       if (setup) {
@@ -145,7 +154,7 @@ export default async function createInertiaApp<SharedProps extends PageProps = P
             props,
           })
       } else {
-        solidApp = () => createComponent(App, props)
+        solidApp = () => createComponent(App<SharedProps>, props)
 
         if (withApp) {
           const _solidApp = solidApp
@@ -164,17 +173,8 @@ export default async function createInertiaApp<SharedProps extends PageProps = P
   }
 
   const initialPage = page || getInitialPageFromDOM<Page<SharedProps>>(id)!
-
-  const solidApp = await Promise.all([
-    resolveComponent(initialPage.component, initialPage),
-    router.decryptHistory().catch(() => {}),
-  ]).then(([initialComponent]) => {
-    const props: InertiaAppProps<SharedProps> = {
-      initialPage,
-      initialComponent,
-      resolveComponent,
-    }
-
+  const appProps = resolveAppProps(initialPage)
+  const solidApp = await Promise.all([appProps, router.decryptHistory().catch(() => {})]).then(([props]) => {
     if (isServer) {
       return () =>
         (setup as (options: SetupOptions<null, SharedProps>) => JSX.Element)({
@@ -196,7 +196,7 @@ export default async function createInertiaApp<SharedProps extends PageProps = P
       return
     }
 
-    let appElement = () => createComponent(App, props)
+    let appElement = () => createComponent(App<SharedProps>, props)
 
     if (withApp) {
       const _appElement = appElement
