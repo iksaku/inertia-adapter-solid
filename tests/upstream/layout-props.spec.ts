@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pageLoads } from './support'
 
 test.describe('layout props', () => {
   test('it can set layout props dynamically with setLayoutProps', async ({ page }) => {
@@ -89,6 +90,7 @@ test.describe('layout props', () => {
   })
 
   test('it preserves named layout instances across navigations', async ({ page }) => {
+    pageLoads.watch(page)
     await page.goto('/layout-props/persistent-a')
 
     await expect(page.locator('.app-title')).toHaveText('Persistent Page A')

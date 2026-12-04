@@ -273,6 +273,11 @@ Welcome.layout = [
 ]
 ```
 
+In a two-item array starting with a component, Inertia treats a second object
+as **props**, even if it contains `component`. To nest two layouts, write
+`[SiteLayout, NestedLayout]` or `[[SiteLayout], { component: NestedLayout }]`.
+If tuple props are optional, use `[SiteLayout, maybeProps ?? {}]`.
+
 Use a named object to target individual layouts with dynamic overrides. Nonempty
 names select props; component identity at each depth still determines persistence.
 
@@ -300,8 +305,14 @@ Updates shallow-merge with existing dynamic overrides and publish together in a
 microtask; resets take effect immediately. Effective props are resolved from
 lowest to highest priority: page props, descriptor props,
 props-only default overrides, shared dynamic overrides, then named dynamic
-overrides. `children` always belongs to the renderer. An explicit `undefined`
-overrides lower-priority values, allowing the layout's own defaults to apply.
+overrides. `children` always belongs to the renderer.
+
+**SolidJS v1 caveat:** [`mergeProps`](https://docs.solidjs.com/reference/reactive-utilities/merge-props)
+skips `undefined` values. For example, if the page supplies `title: 'Inbox'`, a
+layout override of `{ title: undefined }` leaves the title as `'Inbox'`. Use
+`{ title: null }` to override it with an explicitly empty value. `false`, `0`,
+and `''` also override lower-priority values. A JSON response can send `null`
+or omit the key; it cannot send `undefined`.
 
 Dynamic overrides reset on a non-preserving navigation and survive when
 `preserveState` is enabled. Resetting props does not reset layout component
@@ -315,6 +326,7 @@ signals or page props.
 
 The `layout` option selects defaults from the page name and full page object.
 Unlike `Page.layout`, this option explicitly accepts a selector function.
+Return a layout or opt out; a props-only object is meaningful only on `Page.layout`.
 Configure it in both client and server entrypoints when using manual SSR setup.
 
 ```jsx

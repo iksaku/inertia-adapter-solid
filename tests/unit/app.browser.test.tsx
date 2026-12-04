@@ -430,7 +430,9 @@ it('updates layered and named props without remounting layouts or notifying unch
   expect(counts).toEqual([7])
 
   setLayoutProps('app', { title: undefined, count: false, extra: '' })
-  await waitFor(() => expect(text(outer)).toBe('undefined:false:'))
+  await waitFor(() => expect(text(outer)).toBe('shared:false:'))
+  setLayoutProps('app', { title: null })
+  await waitFor(() => expect(text(outer)).toBe('null:false:'))
   expect(text(inner)).toBe('shared:7:0')
   resetLayoutProps()
   expect(text(outer)).toBe('outer A:7:fallback')
@@ -469,12 +471,18 @@ it('updates layered and named props without remounting layouts or notifying unch
 })
 
 it('keeps layout prop values and presence live when preserving visits add or remove a page prop', async () => {
-  const Layout: ParentComponent<{ title?: string }> = (props) => (
-    <section>
-      <h1 data-has-title={'title' in props}>{props.title ?? 'Default Title'}</h1>
-      {props.children}
-    </section>
-  )
+  const titlesPresent: boolean[] = []
+  const keyLists: string[][] = []
+  const Layout: ParentComponent<{ title?: string }> = (props) => {
+    createEffect(() => titlesPresent.push('title' in props))
+    createEffect(() => keyLists.push(Object.keys(props)))
+    return (
+      <section>
+        <h1 data-has-title={'title' in props}>{props.title ?? 'Default Title'}</h1>
+        {props.children}
+      </section>
+    )
+  }
   const Consumer: InertiaComponent = () => <article>Content</article>
   const view = render(() => (
     <App
@@ -487,13 +495,21 @@ it('keeps layout prop values and presence live when preserving visits add or rem
   const heading = view.getByRole('heading')
   expect(heading.textContent).toBe('Default Title')
 
-  for (const title of ['Ready', undefined, 'Again']) {
+  for (const title of ['Ready', 'Renamed', undefined, 'Again']) {
     const props = title === undefined ? { errors: {} } : { errors: {}, title }
     await new Promise<void>((resolve) => router.replace({ props, preserveState: true, onSuccess: () => resolve() }))
     expect(view.getByRole('heading')).toBe(heading)
     expect(heading.textContent).toBe(title ?? 'Default Title')
     expect(heading.dataset.hasTitle).toBe(String(title !== undefined))
   }
+  setLayoutProps({ title: 'Override' })
+  await waitFor(() => expect(heading.textContent).toBe('Override'))
+  const expectedPresence = [false, true, false, true]
+  expect(keyLists.map((keys) => keys.includes('title'))).toEqual(expectedPresence)
+
+  setLayoutProps({ badge: 3 })
+  await waitFor(() => expect(keyLists.at(-1)).toContain('badge'))
+  expect(titlesPresent).toEqual(expectedPresence)
 })
 
 it('resolves defaults from the current page, applies props-only overrides, and honors explicit opt-outs', async () => {

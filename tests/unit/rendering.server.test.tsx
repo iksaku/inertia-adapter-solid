@@ -108,9 +108,11 @@ it.each(['manual', 'automatic'] as const)(
     }
     const first = await render(7)
     expect(first).toContain('<h1>SSR:7</h1>')
-    expect(first).toContain('<h2>undefined</h2>')
+    expect(first).toContain('<h2>page fallback</h2>')
     expect(first).toContain('>content</article>')
     expect(await render(19)).toContain('<h1>SSR:19</h1>')
+    Consumer.layout = { title: undefined }
+    expect(await render(21)).toContain('<h1>SSR:21</h1>')
     Consumer.layout = { title: 'page override' }
     const overridden = await render(23)
     expect(overridden).toContain('<h1>page override</h1>')

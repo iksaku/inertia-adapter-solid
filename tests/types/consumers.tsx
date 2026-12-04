@@ -91,17 +91,24 @@ const frameworkName: string = framework.package
 void [accountId, defaultAccountId, customAccountName, count, jsx, manual, automatic, server, frameworkName, App]
 
 const Layout = (props: ParentProps<{ title?: string }>) => <section>{props.title}{props.children}</section>
+declare const maybeProps: { title: string } | undefined
 const layouts: InertiaLayout[] = [
   Layout,
   [Layout, { title: 'tuple' }],
+  [Layout, maybeProps ?? {}],
   { component: Layout, props: { title: 'object' } },
   [[Layout, { title: 'outer' }], { component: Layout, props: { title: 'inner' } }],
   [[Layout]],
   { app: [Layout, { title: 'named' }] },
   { app: [Layout] },
+  { app: [Layout, maybeProps] },
   { title: 'default override' },
   false, null, [],
 ]
+// @ts-expect-error A top-level two-item tuple must have a props object.
+const invalidTuple: InertiaLayout = [Layout, maybeProps]
+// @ts-expect-error Only pages can supply props without choosing a layout.
+createInertiaApp({ resolve, layout: () => ({ title: 'no layout' }) })
 const PageWithLayout = () => <main>Content</main>
 PageWithLayout.layout = [Layout, { title: 'Inferred tuple' }]
 createInertiaApp({ resolve: () => PageWithLayout })
