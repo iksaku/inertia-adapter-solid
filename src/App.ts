@@ -74,8 +74,9 @@ const isLayoutComponent = (value: unknown): value is InertiaLayoutComponent => t
 function createLayoutProps(sources: Accessor<(object | undefined)[]>, children: Accessor<JSX.Element>) {
   const owner = getOwner()
   const values = new Map<string | symbol, Accessor<unknown>>()
+  // `in` tracks missing store keys; a descriptor alone does not.
   const hasOwn = (source: object | undefined, key: string | symbol): source is Record<string | symbol, unknown> =>
-    source !== undefined && Object.prototype.propertyIsEnumerable.call(source, key)
+    source !== undefined && key in source && Object.prototype.propertyIsEnumerable.call(source, key)
   const keys = createMemo(
     () => [
       ...new Set([

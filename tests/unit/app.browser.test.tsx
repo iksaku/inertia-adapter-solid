@@ -468,6 +468,34 @@ it('updates layered and named props without remounting layouts or notifying unch
   expect(counts).toEqual([7, false, 7])
 })
 
+it('keeps layout prop values and presence live when preserving visits add or remove a page prop', async () => {
+  const Layout: ParentComponent<{ title?: string }> = (props) => (
+    <section>
+      <h1 data-has-title={'title' in props}>{props.title ?? 'Default Title'}</h1>
+      {props.children}
+    </section>
+  )
+  const Consumer: InertiaComponent = () => <article>Content</article>
+  const view = render(() => (
+    <App
+      initialPage={page()}
+      initialComponent={Consumer}
+      resolveComponent={() => Consumer}
+      defaultLayout={() => [Layout, mergeProps(() => ({ theme: 'light' }))]}
+    />
+  ))
+  const heading = view.getByRole('heading')
+  expect(heading.textContent).toBe('Default Title')
+
+  for (const title of ['Ready', undefined, 'Again']) {
+    const props = title === undefined ? { errors: {} } : { errors: {}, title }
+    await new Promise<void>((resolve) => router.replace({ props, preserveState: true, onSuccess: () => resolve() }))
+    expect(view.getByRole('heading')).toBe(heading)
+    expect(heading.textContent).toBe(title ?? 'Default Title')
+    expect(heading.dataset.hasTitle).toBe(String(title !== undefined))
+  }
+})
+
 it('resolves defaults from the current page, applies props-only overrides, and honors explicit opt-outs', async () => {
   const Layout: ParentComponent<Record<string, unknown>> = (props) => (
     <section>
