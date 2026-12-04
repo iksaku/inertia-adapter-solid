@@ -205,7 +205,8 @@ by writing substitute adapter behavior into the fixtures.
 The Phase 25 audit removes stale browser exclusions after repeated checks with
 unchanged assertions. Remaining behavioral exclusions are the two-value SWR
 case, Firefox's manual GET untracked-scroll and InfiniteScroll reload cases,
-and WebKit's secondary-button context-menu case on macOS (Linux is enabled).
+and two macOS WebKit cases: secondary-button prefetch and off-site back
+navigation with an untracked scroll region. Both remain enabled on Linux WebKit.
 Framework/capability gates and WebKit-only history quota coverage remain.
 See the phase results below for what was actually executed locally; a
 configured CI job is not evidence of a passing run.

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { pageLoads } from './support'
 
 test('receives data from the controllers as props', async ({ page }) => {
   await page.goto('/')
@@ -25,6 +26,9 @@ test('it preserves equal props from the previous page', async ({ page }) => {
 test.describe('persistent layouts', () => {
   const layoutData = [{ method: 'render-function' }, { method: 'shorthand' }] as const
 
+  // Layout IDs are only unique within a document.
+  test.beforeEach(({ page }) => pageLoads.watch(page))
+
   layoutData.forEach(({ method }) => {
     test(`can have a persistent layout (${method})`, async ({ page }) => {
       test.skip(
@@ -32,11 +36,11 @@ test.describe('persistent layouts', () => {
         'Layout render callbacks are not supported by the Solid adapter',
       )
       await page.goto(`/persistent-layouts/${method}/simple/page-a`)
+      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
 
       const layoutAId = await page.evaluate(() => (window as any)._inertia_layout_id)
-      await expect(layoutAId).not.toBeNull()
+      expect(layoutAId).toEqual(expect.anything())
 
-      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
       await page.getByRole('link', { name: 'Page B' }).click()
 
       await expect(page).toHaveURL(`/persistent-layouts/${method}/simple/page-b`)
@@ -54,13 +58,13 @@ test.describe('persistent layouts', () => {
         'Layout render callbacks are not supported by the Solid adapter',
       )
       await page.goto(`/persistent-layouts/${method}/nested/page-a`)
+      await expect(page.getByText('Nested Persistent Layout - Page A')).toBeVisible()
 
       const layoutAId = await page.evaluate(() => (window as any)._inertia_layout_id)
       const nestedLayoutAId = await page.evaluate(() => (window as any)._inertia_nested_layout_id)
-      await expect(layoutAId).not.toBeNull()
-      await expect(nestedLayoutAId).not.toBeNull()
+      expect(layoutAId).toEqual(expect.anything())
+      expect(nestedLayoutAId).toEqual(expect.anything())
 
-      await expect(page.getByText('Nested Persistent Layout - Page A')).toBeVisible()
       await page.getByRole('link', { name: 'Page B' }).click()
 
       await expect(page).toHaveURL(`/persistent-layouts/${method}/nested/page-b`)
@@ -105,11 +109,11 @@ test.describe('persistent layouts', () => {
 
     test('can have a persistent layout (array of components)', async ({ page }) => {
       await page.goto('/persistent-layouts/array-arrow/simple/page-a')
+      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
 
       const layoutAId = await page.evaluate(() => (window as any)._inertia_layout_id)
-      await expect(layoutAId).not.toBeNull()
+      expect(layoutAId).toEqual(expect.anything())
 
-      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
       await page.getByRole('link', { name: 'Page B' }).click()
 
       await expect(page).toHaveURL('/persistent-layouts/array-arrow/simple/page-b')
@@ -121,11 +125,11 @@ test.describe('persistent layouts', () => {
 
     test('can have a persistent layout (function declaration component)', async ({ page }) => {
       await page.goto('/persistent-layouts/function-declaration/simple/page-a')
+      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
 
       const layoutAId = await page.evaluate(() => (window as any)._inertia_layout_id)
-      await expect(layoutAId).not.toBeNull()
+      expect(layoutAId).toEqual(expect.anything())
 
-      await expect(page.getByText('Simple Persistent Layout - Page A')).toBeVisible()
       await page.getByRole('link', { name: 'Page B' }).click()
 
       await expect(page).toHaveURL('/persistent-layouts/function-declaration/simple/page-b')

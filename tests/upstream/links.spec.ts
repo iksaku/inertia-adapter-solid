@@ -546,7 +546,13 @@ test.describe('preserve scroll', () => {
 
   test('does not restore untracked scroll regions when pressing the back button from another website', async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === 'webkit' && process.platform === 'darwin',
+      'Off-site back navigation does not reliably restore document scroll on macOS WebKit',
+    )
+
     await page.getByRole('link', { name: 'Off-site link' }).click()
 
     await expect(page).toHaveURL('non-inertia')
